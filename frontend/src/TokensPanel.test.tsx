@@ -93,3 +93,31 @@ test('reports a failed load', async () => {
   renderWithQuery(<TokensPanel slug="detect-respond" />)
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not load tokens (403)')
 })
+
+test('cleans up expired and revoked tokens', async () => {
+  let listed = [
+    token({ id: 'a', name: 'active' }),
+    token({ id: 'r', name: 'revoked', revoked_at: '2026-02-01T00:00:00Z' }),
+    token({ id: 'e', name: 'expired', expires_at: '2020-01-01T00:00:00Z' }),
+  ]
+  const requests = mockApi({
+    [`GET ${URL_PATH}`]: () => json(listed),
+    [`POST ${URL_PATH}/cleanup`]: () => {
+      listed = listed.slice(0, 1)
+      return json({ removed: 2 })
+    },
+  })
+  renderWithQuery(<TokensPanel slug="detect-respond" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Clean up 2 expired or revoked' }))
+  expect(await screen.findByRole('status')).toHaveTextContent('Removed 2')
+  await vi.waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(2))
+  expect(requests.some((r) => r.method === 'POST' && r.url.endsWith('/cleanup'))).toBe(true)
+  expect(screen.queryByRole('button', { name: /Clean up/ })).not.toBeInTheDocument()
+})
+
+test('offers no clean up when every token is active', async () => {
+  mockApi({ [`GET ${URL_PATH}`]: () => json([token({})]) })
+  renderWithQuery(<TokensPanel slug="detect-respond" />)
+  await screen.findByText('siem')
+  expect(screen.queryByRole('button', { name: /Clean up/ })).not.toBeInTheDocument()
+})

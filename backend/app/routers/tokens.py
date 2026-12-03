@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, or_, select
 
 from app.auth import TenantContext, hash_secret, require
 from app.db import Db
@@ -36,6 +36,10 @@ class TokenOut(BaseModel):
 
 class TokenCreated(TokenOut):
     token: str
+
+
+class CleanupOut(BaseModel):
+    removed: int
 
 
 def _out(token: ApiToken) -> TokenOut:
@@ -79,6 +83,22 @@ async def create_token(body: TokenIn, ctx: TokenManager, db: Db) -> TokenCreated
     await db.refresh(token)
     await ctx.audit(db, "token.create", f"token:{token.id}", scopes=token.scopes)
     return TokenCreated(**_out(token).model_dump(), token=raw)
+
+
+@router.post("/cleanup")
+async def clean_up_tokens(ctx: TokenManager, db: Db) -> CleanupOut:
+    """Delete the tenant's expired and revoked tokens; the audit log keeps their history."""
+    removed = await db.execute(
+        delete(ApiToken)
+        .where(
+            ApiToken.tenant_id == ctx.tenant.id,
+            or_(ApiToken.revoked_at.is_not(None), ApiToken.expires_at <= datetime.now(UTC)),
+        )
+        .returning(ApiToken.id, ApiToken.name)
+    )
+    gone = [{"id": str(row.id), "name": row.name} for row in removed]
+    await ctx.audit(db, "token.cleanup", "tokens", removed=gone)
+    return CleanupOut(removed=len(gone))
 
 
 @router.delete("/{token_id}", status_code=204)

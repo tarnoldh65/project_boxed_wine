@@ -245,6 +245,49 @@
         }
       }
     },
+    "/api/tenants/{slug}/tokens/cleanup": {
+      "post": {
+        "tags": [
+          "tokens"
+        ],
+        "summary": "Clean Up Tokens",
+        "description": "Delete the tenant's expired and revoked tokens; the audit log keeps their history.",
+        "operationId": "clean_up_tokens_api_tenants__slug__tokens_cleanup_post",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CleanupOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tenants/{slug}/tokens/{token_id}": {
       "delete": {
         "tags": [
@@ -5573,6 +5616,19 @@
           "text"
         ],
         "title": "ChecklistItem"
+      },
+      "CleanupOut": {
+        "properties": {
+          "removed": {
+            "type": "integer",
+            "title": "Removed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "removed"
+        ],
+        "title": "CleanupOut"
       },
       "ClockOut": {
         "properties": {
