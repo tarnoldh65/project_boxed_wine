@@ -121,3 +121,43 @@ async def test_non_admin_cannot_manage_tokens(make_user: MakeUser, owner: AsyncE
 async def test_invalid_token_requests(make_user: MakeUser, body: dict[str, Any]) -> None:
     admin = await make_user({"detect-respond": ["admin"]})
     assert (await admin.client.post(DR_TOKENS, json=body)).status_code == 422
+
+
+async def test_cleanup_deletes_only_expired_and_revoked_tokens(
+    make_user: MakeUser, client: AsyncClient, owner: AsyncEngine, tenant: str
+) -> None:
+    admin = await make_user({tenant: ["admin"]})
+    tokens = f"/api/tenants/{tenant}/tokens"
+    active, expired, revoked = [
+        (await admin.client.post(tokens, json=NEW_TOKEN | {"name": n})).json()
+        for n in ("active", "expired", "revoked")
+    ]
+    elsewhere = await create_token(make_user, IT_TOKENS)
+    async with owner.begin() as conn:
+        await conn.execute(
+            text("UPDATE api_tokens SET expires_at = now() - interval '1 second' "
+                 "WHERE id IN (:a, :b)"),
+            {"a": expired["id"], "b": elsewhere["id"]},
+        )  # fmt: skip
+    await admin.client.delete(f"{tokens}/{revoked['id']}")
+
+    response = await admin.client.post(f"{tokens}/cleanup")
+
+    assert response.json() == {"removed": 2}
+    assert [t["name"] for t in (await admin.client.get(tokens)).json()] == ["active"]
+    assert (await client.get(tokens, headers=bearer(active["token"]))).status_code == 403
+    async with owner.connect() as conn:
+        left = await conn.scalar(
+            text("SELECT count(*) FROM api_tokens WHERE id = :id"), {"id": elsewhere["id"]}
+        )
+        detail = await conn.scalar(
+            text("SELECT detail FROM audit_log WHERE action = 'token.cleanup' AND actor = :a"),
+            {"a": f"user:{admin.id}"},
+        )
+    assert left == 1
+    assert sorted(t["name"] for t in detail["removed"]) == ["expired", "revoked"]
+
+
+async def test_only_token_managers_clean_up(make_user: MakeUser) -> None:
+    analyst = await make_user({"detect-respond": ["analyst"]})
+    assert (await analyst.client.post(f"{DR_TOKENS}/cleanup")).status_code == 403

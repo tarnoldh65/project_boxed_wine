@@ -49,6 +49,18 @@ export function TokensPanel({ slug }: { slug: string }) {
     onSuccess: refresh,
   })
 
+  const cleanup = useMutation({
+    mutationFn: async () => {
+      const { data, response } = await api.POST('/api/tenants/{slug}/tokens/cleanup', {
+        params: { path: { slug } },
+      })
+      if (!data) throw new Error(`Could not clean up tokens (${response.status})`)
+      return data
+    },
+    onSuccess: refresh,
+  })
+  const inactive = tokens.data?.filter((token) => status(token) !== 'Active').length ?? 0
+
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
@@ -97,6 +109,15 @@ export function TokensPanel({ slug }: { slug: string }) {
         {create.isError && <p role="alert">{create.error.message}</p>}
       </form>
       {tokens.isError && <p role="alert">{tokens.error.message}</p>}
+      {inactive > 0 && (
+        <div>
+          <button type="button" disabled={cleanup.isPending} onClick={() => cleanup.mutate()}>
+            Clean up {inactive} expired or revoked
+          </button>
+        </div>
+      )}
+      {cleanup.data && <p role="status">Removed {cleanup.data.removed}</p>}
+      {cleanup.isError && <p role="alert">{cleanup.error.message}</p>}
       {tokens.data && (
         <table>
           <thead>

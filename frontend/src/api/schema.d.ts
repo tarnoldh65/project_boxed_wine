@@ -108,6 +108,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tenants/{slug}/tokens/cleanup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clean Up Tokens
+         * @description Delete the tenant's expired and revoked tokens; the audit log keeps their history.
+         */
+        post: operations["clean_up_tokens_api_tenants__slug__tokens_cleanup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tenants/{slug}/tokens/{token_id}": {
         parameters: {
             query?: never;
@@ -1612,6 +1632,11 @@ export interface components {
              * @default false
              */
             done: boolean;
+        };
+        /** CleanupOut */
+        CleanupOut: {
+            /** Removed */
+            removed: number;
         };
         /** ClockOut */
         ClockOut: {
@@ -3404,6 +3429,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TokenCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clean_up_tokens_api_tenants__slug__tokens_cleanup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanupOut"];
                 };
             };
             /** @description Validation Error */
